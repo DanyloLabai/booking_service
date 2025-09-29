@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   InternalServerErrorException,
+  ConflictException,
 } from '@nestjs/common';
 import { Room, RoomDocument } from './schema/room.schema';
 import { InjectModel } from '@nestjs/mongoose';
@@ -43,8 +44,18 @@ export class RoomsService {
 
       const user = await this.userModel.findById(userId);
       if (!user) throw new NotFoundException('User not found');
-      room.users.push(new Types.ObjectId(userId));
-      room.roles.push(user.role);
+
+      const existingIndex = room.users.findIndex((u) =>
+        u.equals(user._id as Types.ObjectId),
+      );
+
+      if (existingIndex === -1) {
+        room.users.push(user._id as Types.ObjectId);
+        room.roles.push(user.role);
+      } else {
+        throw new ConflictException('User already exists in this room');
+      }
+
       return room.save();
     } catch (error: unknown) {
       if (error instanceof Error) {
